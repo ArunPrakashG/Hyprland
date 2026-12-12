@@ -221,6 +221,8 @@ namespace Render {
         SP<ITexture>             getBlurTexture(CRenderContext& ctx);
         SP<IFramebuffer>         getWorkBuffer(CRenderContext& ctx, std::optional<Vector2D> size = std::nullopt);
         void                     sendFrameEventsToWorkspace(PHLMONITOR pMonitor, PHLWORKSPACE pWorkspace, const Time::steady_tp& now);
+        bool                     canPresentCursorOnly(PHLMONITOR pMonitor, bool shouldTear);
+        bool                     presentCursorOnly(PHLMONITOR pMonitor, const Time::steady_tp& now);
 
         void                     setProjectionType(CRenderContext& ctx, const Vector2D& fbSize);
         void                     setProjectionType(CRenderContext& ctx, eRenderProjectionType projectionType);

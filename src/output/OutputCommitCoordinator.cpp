@@ -121,6 +121,23 @@ COutputCommitCoordinator::eSubmitResult COutputCommitCoordinator::submit(SFrame&
     return SUBMIT_ASYNC;
 }
 
+COutputCommitCoordinator::eSubmitResult COutputCommitCoordinator::submitCursorOnly() {
+    if (!m_monitor || !m_monitor->m_output || m_pending)
+        return SUBMIT_FAILED;
+
+    LOG(Log::TRACE, "COutputCommitCoordinator: submitting a cursor-only commit for {}", m_monitor->m_name);
+
+    // no buffer is attached: the backend keeps the framebuffer on screen and only updates the cursor plane.
+    PROTO::presentation->tagQueued(m_monitor->m_self.lock(), 0, false, m_monitor->m_vrrActive);
+
+    if (!m_monitor->m_output->commit()) {
+        PROTO::presentation->discardQueued(m_monitor->m_self.lock(), 0);
+        return SUBMIT_FAILED;
+    }
+
+    return SUBMIT_SYNCHRONOUS;
+}
+
 COutputCommitCoordinator::eSubmitResult COutputCommitCoordinator::submitSynchronously(SFrame&& frame) {
     LOG(Log::TRACE, "COutputCommitCoordinator: submitting synchronously for {}", m_monitor->m_name);
 
