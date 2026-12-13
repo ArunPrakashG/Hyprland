@@ -2367,6 +2367,11 @@ void IHyprRenderer::renderMonitor(PHLMONITOR pMonitor, bool commit) {
         return;
     }
 
+    if (commit && damageBlinkCleanup == 0 && canPresentCursorOnly(pMonitor, shouldTear) && presentCursorOnly(pMonitor, NOW)) {
+        pMonitor->m_pendingFrame = false;
+        return;
+    }
+
     Event::bus()->m_events.render.stage.emit({RENDER_PRE, pMonitor, std::nullopt});
 
     pMonitor->m_renderingActive = true;
@@ -2847,6 +2852,51 @@ void IHyprRenderer::renderWorkspace(CRenderContext& ctx, PHLWORKSPACE workspace,
 
     // Selection only: use the owner's geometry without relayout or workspace activation.
     renderAllClientsForWorkspace(ctx, MONITOR, workspace, now, mode);
+}
+
+bool IHyprRenderer::canPresentCursorOnly(PHLMONITOR pMonitor, bool shouldTear) {
+    static auto PDAMAGETRACKINGMODE = CConfigValue<Config::INTEGER>("debug:damage_tracking");
+    static auto PDEBUGOVERLAY       = CConfigValue<Config::INTEGER>("debug:overlay");
+    static auto PDAMAGEBLINK        = CConfigValue<Config::INTEGER>("debug:damage_blink");
+    static auto PVFR                = CConfigValue<Config::INTEGER>("debug:vfr");
+    static auto PCURSORONLY         = CConfigValue<Config::INTEGER>("render:cursor_only_commits");
+
+    if (!*PCURSORONLY)
+        return false;
+
+    constexpr uint32_t CURSOR_PROPERTIES = Aquamarine::COutputState::AQ_OUTPUT_STATE_CURSOR_POS | Aquamarine::COutputState::AQ_OUTPUT_STATE_CURSOR_SHAPE;
+    const auto         COMMITTED         = pMonitor->m_output->state->state().committed;
+
+    // only the hardware cursor changed since the last frame: there is nothing to draw.
+    if (!(COMMITTED & CURSOR_PROPERTIES) || (COMMITTED & ~CURSOR_PROPERTIES))
+        return false;
+
+    if (*PDAMAGETRACKINGMODE != DAMAGE_TRACKING_FULL || *PDEBUGOVERLAY || *PDAMAGEBLINK || !*PVFR)
+        return false;
+
+    if (pMonitor->m_forceFullFrames > 0 || pMonitor->m_damage.hasChanged() || shouldTear || pMonitor->m_tearingState.activelyTearing)
+        return false;
+
+    if (pMonitor->isMirror() || !pMonitor->m_mirrors.empty() || (Screenshare::mgr() && Screenshare::mgr()->isOutputBeingSSd(pMonitor)))
+        return false;
+
+    if (pMonitor->m_cursorZoom->value() != 1.F || pMonitor->m_zoomAnimProgress->value() != 1.F || pMonitor->m_dpmsBlackOpacity->value() != 0.F)
+        return false;
+
+    return !Pointer::mgr()->softwareLockedFor(pMonitor);
+}
+
+bool IHyprRenderer::presentCursorOnly(PHLMONITOR pMonitor, const Time::steady_tp& now) {
+    if (pMonitor->m_commitCoordinator->submitCursorOnly() == Monitor::COutputCommitCoordinator::SUBMIT_FAILED)
+        return false;
+
+    // same as a frame with no damage: clients still get their frame callbacks.
+    if (pMonitor->m_activeWorkspace)
+        sendFrameEventsToWorkspace(pMonitor, pMonitor->m_activeWorkspace, now);
+    if (pMonitor->m_activeSpecialWorkspace)
+        sendFrameEventsToWorkspace(pMonitor, pMonitor->m_activeSpecialWorkspace, now);
+
+    return true;
 }
 
 void IHyprRenderer::sendFrameEventsToWorkspace(PHLMONITOR pMonitor, PHLWORKSPACE pWorkspace, const Time::steady_tp& now) {

@@ -53,6 +53,7 @@ namespace Monitor {
         void                         stageRenderedDamage(const CRegion& damage, bool copyFBPrepared);
         std::optional<SStagedRender> takeStagedRender();
         eSubmitResult                submit(SFrame&& frame);
+        eSubmitResult                submitCursorOnly();
         void                         onCommitResult(const Aquamarine::IOutput::SCommitResult& result);
         void                         onPresented(uint64_t id, bool presented);
         void                         cancelPending();
