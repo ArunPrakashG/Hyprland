@@ -16,6 +16,8 @@ namespace Desktop {
         virtual SFadeoutRenderEffects effects() const override;
         virtual SFadeoutSource        source() const override;
 
+        void                          damage() const;
+
       private:
         CPopupFadeout() = default;
 
@@ -24,5 +26,6 @@ namespace Desktop {
         PHLLSREF          m_layerOwner;
         int               m_zIndex = 0;
         PHLANIMVAR<float> m_alpha;
+        CBox              m_damageBox;
     };
 }

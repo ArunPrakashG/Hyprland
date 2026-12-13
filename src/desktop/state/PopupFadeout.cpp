@@ -22,15 +22,9 @@ static bool shouldBlurPopup() {
     return *PBLURPOPUPS && *PBLUR;
 }
 
-static void damageFadeoutMonitor(PHLMONITORREF monitor) {
-    if (const auto MONITOR = monitor.lock(); MONITOR)
-        g_pHyprRenderer->damageMonitor(MONITOR);
-}
-
-template <typename T>
-static void damageWeakFadeout(WP<T> fadeout) {
+static void damageWeakFadeout(WP<CPopupFadeout> fadeout) {
     if (const auto FADEOUT = fadeout.lock(); FADEOUT)
-        damageFadeoutMonitor(FADEOUT->monitor());
+        FADEOUT->damage();
 }
 
 SP<CPopupFadeout> CPopupFadeout::create(SP<CPopup> popup, SP<Render::IFramebuffer> snapshot, float sourceAlpha, SP<Render::IFramebuffer> workspaceSnapshot) {
@@ -45,6 +39,10 @@ SP<CPopupFadeout> CPopupFadeout::create(SP<CPopup> popup, SP<Render::IFramebuffe
     fadeout->m_monitor              = MONITOR;
     fadeout->m_framebuffer          = snapshot;
     fadeout->m_workspaceFramebuffer = workspaceSnapshot;
+
+    // the snapshot holds only the popup's surface tree, drawn where it was on screen, so only that area changes while it fades.
+    if (const auto SURFACE = popup->wlSurface(); SURFACE && SURFACE->resource())
+        fadeout->m_damageBox = SURFACE->resource()->extends().translate(popup->coordsGlobal()).expand(4);
 
     if (const auto WINDOW = popup->windowOwner(); WINDOW) {
         fadeout->m_windowOwner = WINDOW;
@@ -84,6 +82,17 @@ SP<CPopupFadeout> CPopupFadeout::create(SP<CPopup> popup, SP<Render::IFramebuffe
     *fadeout->m_alpha = ANIMCTX.alpha.to;
 
     return fadeout;
+}
+
+void CPopupFadeout::damage() const {
+    const auto MONITOR = m_monitor.lock();
+    if (!MONITOR)
+        return;
+
+    if (m_damageBox.empty())
+        g_pHyprRenderer->damageMonitor(MONITOR);
+    else
+        g_pHyprRenderer->damageBox(m_damageBox);
 }
 
 PHLMONITORREF CPopupFadeout::monitor() const {
